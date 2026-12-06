@@ -46,7 +46,8 @@ pre-commit autoupdate        # naikkan rev ruff, lalu samakan requirements-dev.t
 Catatan:
 
 - `pre-commit install` menulis ke `.git/hooks`, jadi perintah ini **butuh repo git**.
-  Direktori ini belum di-`git init`; jalankan `git init` lebih dulu bila belum ada.
+  Repo ini sudah diinisialisasi pada branch `main`; pada clone baru cukup jalankan
+  `pre-commit install` sekali setelah dependensi pengembangan terpasang.
 - Nilai `rev:` harus sama dengan pin `ruff` di `requirements-dev.txt`. Kalau berbeda,
   hook dan CI bisa memberi hasil berbeda pada file yang sama.
 - Hook hanya memeriksa file Python yang ikut di-commit, sedangkan job `lint` di CI
