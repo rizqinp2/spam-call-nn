@@ -1,0 +1,26 @@
+# Konteks build minimal: hanya kode paket + requirements.
+.venv
+.git
+.gitignore
+.kombai
+.vscode
+__pycache__
+*.py[cod]
+.pytest_cache
+artifacts
+examples
+tests
+scripts
+.github
+data
+*.keras
+.env
+.env.*
+.env.example
+requirements-dev.txt
+.pre-commit-config.yaml
+Dockerfile
+.dockerignore
+docker-compose.yml
+README.md
+pyproject.toml

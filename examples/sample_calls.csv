@@ -1,0 +1,7 @@
+call_duration_sec,calls_last_7d,calls_last_30d,unique_contacts_last_7d,missed_call_ratio,hour_of_day,reports_last_30d,number_type,is_first_time_caller,caller_id_verified,ivr_detected,sequential_number_pattern,sms_followup,answered_before
+6.2,14,41,12,0.71,20,5,voip,1,0,1,1,1,0
+213.4,2,4,1,0.103,10,0,mobile,0,1,0,0,0,1
+11.0,9,27,8,0.553,18,3,international,1,0,0,1,1,0
+87.5,1,2,1,0.0,15,0,mobile,0,1,0,0,0,1
+4.0,21,63,18,0.832,22,6,unknown,1,0,1,1,1,0
+340.2,3,7,2,0.142,9,0,landline,0,1,0,0,0,1

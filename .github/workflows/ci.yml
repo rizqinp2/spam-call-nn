@@ -1,0 +1,195 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONUNBUFFERED: "1"
+  TF_CPP_MIN_LOG_LEVEL: "3"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+
+jobs:
+  lint:
+    name: ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install ruff
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Ruff lint
+        run: ruff check .
+
+      - name: Ruff format check
+        run: ruff format --check .
+
+  test:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # 3.9 = versi pengembangan lokal, 3.11 = versi runtime di image Docker.
+        # Model dibuat di 3.9 lalu dimuat di 3.11, jadi kedua versi diuji.
+        python-version: ["3.9", "3.11"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compile check
+        run: python -m compileall -q spam_call_nn tests scripts
+
+      - name: Run tests
+        run: python -m pytest -q
+
+  docker:
+    name: Docker build + smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    needs: [test, lint]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          load: true
+          tags: spam-call-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Image metadata
+        run: docker image inspect spam-call-api:ci --format '{{.Id}} {{.Size}} bytes'
+
+      - name: Train a small model inside the image
+        # Berjalan sebagai uid runner agar bisa menulis ke ./artifacts (bind mount).
+        # HOME diarahkan ke /tmp karena user tersebut tidak punya home di dalam image.
+        run: |
+          mkdir -p artifacts
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD/artifacts:/app/artifacts" \
+            spam-call-api:ci \
+            python -m spam_call_nn.train --epochs 10
+
+      - name: Upload model artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-artifacts
+          path: artifacts/
+          retention-days: 7
+
+      - name: Start API container
+        run: |
+          docker rm -f api >/dev/null 2>&1 || true
+          mkdir -p artifacts
+          docker run --detach --name api \
+            -p 127.0.0.1:8000:8000 \
+            -e SPAM_CALL_API_KEYS=ci-key \
+            -v "$PWD/artifacts:/app/artifacts:ro" \
+            spam-call-api:ci
+
+      - name: Smoke test endpoints
+        run: python3 scripts/check_api.py --base-url http://127.0.0.1:8000 --api-key ci-key --wait-seconds 90
+
+      - name: Container logs
+        if: failure()
+        run: docker logs api || true
+
+      - name: Stop container
+        if: always()
+        run: docker rm -f api >/dev/null 2>&1 || true
+
+  release:
+    name: Push image to GHCR
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Rilis hanya setelah unit test dan smoke test image lulus.
+    needs: [test, docker]
+    # Hanya untuk tag versi (mis. v1.2.3), bukan setiap push atau pull request.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Nama image GHCR
+        # GHCR menolak nama image dengan huruf besar, sedangkan github.repository
+        # mempertahankan kapitalisasi pemilik repo. ${VAR,,} membuatnya lowercase.
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Login ke GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Hitung tag image
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=raw,value=${{ github.ref_name }}
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=raw,value=latest,enable=${{ !contains(github.ref_name, '-') }}
+
+      - name: Build dan push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Ringkasan
+        run: |
+          {
+            echo "Image dipublikasikan:"
+            echo '```'
+            echo "${{ steps.meta.outputs.tags }}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

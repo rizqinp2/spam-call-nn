@@ -1,0 +1,372 @@
+# Deteksi Spam Panggilan Telepon (Jaringan Syaraf Tiruan)
+
+Model MLP (multi-layer perceptron) berbasis TensorFlow/Keras untuk mengklasifikasikan
+sebuah panggilan sebagai **spam** atau **sah** berdasarkan fitur metadata panggilan,
+bukan isi pembicaraan.
+
+## Prasyarat
+
+- Python 3.9 – 3.12 (proyek ini diuji pada Python 3.9.6)
+- TensorFlow 2.16 – 2.18
+
+## Berkas runtime
+
+```
+Dockerfile           # image Python 3.11-slim, user non-root, healthcheck
+docker-compose.yml   # service api + profil train untuk pelatihan di container
+.dockerignore        # konteks build minimal
+.env.example         # templat variabel lingkungan, tanpa rahasia nyata
+```
+
+## Setup
+
+```powershell
+cd d:\JST
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# opsional, untuk pengembangan: ruff dan pre-commit
+python -m pip install -r requirements-dev.txt
+pre-commit install
+```
+
+### Pre-commit
+
+Hook di `.pre-commit-config.yaml` menjalankan `ruff check --fix` lalu `ruff format` pada
+setiap `git commit`, sehingga pelanggaran tertangkap sebelum push, bukan setelah CI merah.
+
+```powershell
+pre-commit install           # aktifkan hook pada repo ini
+pre-commit run --all-files   # jalankan manual pada seluruh file
+pre-commit autoupdate        # naikkan rev ruff, lalu samakan requirements-dev.txt
+```
+
+Catatan:
+
+- `pre-commit install` menulis ke `.git/hooks`, jadi perintah ini **butuh repo git**.
+  Direktori ini belum di-`git init`; jalankan `git init` lebih dulu bila belum ada.
+- Nilai `rev:` harus sama dengan pin `ruff` di `requirements-dev.txt`. Kalau berbeda,
+  hook dan CI bisa memberi hasil berbeda pada file yang sama.
+- Hook hanya memeriksa file Python yang ikut di-commit, sedangkan job `lint` di CI
+  memeriksa seluruh repo — jadi `pre-commit run --all-files` tetap berguna sebelum push.
+
+## Perintah
+
+```powershell
+# Latih dengan data sintetis (pipeline langsung bisa dijalankan)
+python -m spam_call_nn.train
+
+# Latih dengan dataset berlabel sendiri
+python -m spam_call_nn.train --csv data\calls.csv --target-precision 0.97
+
+# Skor kumpulan panggilan
+python -m spam_call_nn.predict --csv examples\sample_calls.csv --out artifacts\sample_scoring.csv
+
+# Skor satu panggilan dari file JSON
+python -m spam_call_nn.predict --json-file examples\sample_call.json
+
+# Jalankan REST API
+python -m uvicorn spam_call_nn.api:app --host 127.0.0.1 --port 8000
+
+# Uji
+python -m pytest -q
+```
+
+Di PowerShell, tanda kutip ganda pada argumen `--json` inline sering hilang saat
+diteruskan ke executable. Gunakan `--json-file` di Windows; `--json` tetap bisa
+dipakai dari cmd.exe atau shell Unix.
+
+## REST API
+
+Server memuat artefak dari `artifacts/` sekali saat startup, lalu melayani skoring.
+
+```powershell
+python -m uvicorn spam_call_nn.api:app --host 127.0.0.1 --port 8000
+```
+
+| Endpoint | Kegunaan |
+| --- | --- |
+| `POST /score-call` | skor satu panggilan, balikan keputusan tiga tingkat |
+| `POST /score-calls` | skor banyak panggilan sekaligus (maks. 500 per permintaan) |
+| `GET /health` | status model dan waktu artefak dibuat |
+| `GET /docs` | dokumentasi interaktif (Swagger) |
+
+Kedua endpoint skoring memerlukan header `X-API-Key` bila kunci dikonfigurasi
+(lihat bagian Autentikasi dan kuota). `/health` dan `/docs` selalu terbuka.
+
+## Docker
+
+Image tidak membawa model. Direktori `artifacts/` di-mount saat runtime, jadi
+artefak harus ada sebelum container dijalankan.
+
+```powershell
+# 1) siapkan variabel lingkungan
+Copy-Item .env.example .env
+# buka .env lalu isi SPAM_CALL_API_KEYS dengan kunci acak
+
+# 2) siapkan artefak model (di host)
+.\.venv\Scripts\python.exe -m spam_call_nn.train
+#    atau latih di dalam container:
+docker compose --profile train run --rm trainer
+
+# 3) jalankan API
+docker compose up --build -d
+docker compose logs -f api
+
+# 4) hentikan
+docker compose down
+```
+
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/health | ConvertTo-Json
+$body = Get-Content -Raw examples\sample_call.json
+Invoke-RestMethod -Uri http://127.0.0.1:8000/score-call -Method Post -Body $body `
+  -ContentType 'application/json' -Headers @{ 'X-API-Key' = ($env:SPAM_CALL_API_KEYS -split ',')[0] }
+```
+
+| Hal | Detail |
+| --- | --- |
+| Port | `8000` host ke `8000` container |
+| User container | `appuser` (uid 10001), bukan root |
+| Worker | 1 proses, karena kuota disimpan di memori proses |
+| Artefak model | `./artifacts` di-mount read-only ke `/app/artifacts` |
+| Healthcheck | `GET /health` tiap 30 detik, `start-period` 40 detik |
+| Rahasia | hanya lewat `.env` (gitignored) atau environment shell |
+
+Bila `artifacts/` belum ada, container gagal saat startup dengan pesan yang
+menyuruh menjalankan pelatihan lebih dulu.
+
+## CI
+
+`.github/workflows/ci.yml` berjalan pada setiap push, pull request, dan manual
+(`workflow_dispatch`). Run lama pada ref yang sama dibatalkan otomatis.
+
+| Job | Isi |
+| --- | --- |
+| `lint` | `ruff check` + `ruff format --check` (aturan di `pyproject.toml`, ruff dipin di `requirements-dev.txt`) |
+| `test` | matriks Python 3.9 dan 3.11: `compileall` + `pytest` |
+| `docker` | build image (BuildKit + cache GitHub Actions), latih model di dalam image, jalankan container, lalu smoke test endpoint |
+| `release` | hanya pada tag `v*`: build dan push image ke GitHub Container Registry (GHCR) |
+
+Python 3.9 adalah versi pengembangan lokal, 3.11 adalah versi runtime di image Docker.
+Model dibuat di 3.9 dan dimuat di 3.11, jadi keduanya diuji.
+
+Konfigurasi ruff ada di `pyproject.toml`. Dua hal jangan diubah tanpa alasan kuat:
+
+- `target-version = "py39"` bersama `pyupgrade.keep-runtime-typing = true`. Pydantic
+  mengevaluasi anotasi saat model dibuat, sehingga `Optional[str]` tidak boleh diubah
+  menjadi `str | None`; sintaks itu baru valid di Python 3.10 dan akan membuat
+  `spam_call_nn.api` gagal diimpor di 3.9.
+- Aturan `B008` diabaikan khusus untuk `spam_call_nn/api.py`, karena FastAPI mewajibkan
+  `Depends(...)` sebagai nilai default parameter.
+
+Job `docker` sengaja tidak memakai venv runner untuk melatih model: pelatihan dijalankan
+di dalam image (jalur yang sama dengan service `trainer`), lalu container API memakai
+artefak tersebut. Satu job itu memverifikasi tiga hal sekaligus — image bisa dibangun,
+pelatihan berjalan di dalamnya, dan endpoint benar-benar menjawab. Pemeriksaannya ada di
+`scripts/check_api.py` (hanya pustaka standar), sehingga bisa dipakai manual:
+
+```powershell
+python scripts\check_api.py --api-key kunci-demo --wait-seconds 20
+```
+
+Isi pemeriksaannya: `/health` melaporkan model termuat, `/score-call` memberi keputusan
+yang sah dengan probabilitas 0..1, `/score-calls` mengembalikan jumlah dan index yang
+cocok, dan permintaan tanpa API key ditolak 401. Bila ada yang gagal, langkah
+`Container logs` mencetak `docker logs api`. Model hasil pelatihan CI diunggah sebagai
+artefak `model-artifacts` dengan retensi 7 hari.
+
+### Merilis image
+
+Rilis hanya terjadi saat tag `v*` di-push, dan hanya jika job `test` serta `docker` lulus:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+Untuk tag `v0.1.0`, `docker/metadata-action` menghasilkan beberapa tag sekaligus:
+`v0.1.0` (persis nama tag), `0.1.0`, `0.1`, dan `latest`. Tag yang mengandung tanda
+hubung seperti `v0.2.0-rc1` tidak mendapat `latest`.
+
+```powershell
+docker pull ghcr.io/<owner>/<repo>:0.1.0
+docker run -d -p 8000:8000 -v "${PWD}/artifacts:/app/artifacts:ro" `
+  -e SPAM_CALL_API_KEYS=<kunci> ghcr.io/<owner>/<repo>:0.1.0
+```
+
+Nama image selalu lowercase (`ghcr.io/owner/repo`) karena GHCR menolak nama berhuruf
+besar, sementara `github.repository` mempertahankan kapitalisasi. Paket GHCR default-nya
+privat: untuk menarik dari mesin lain, jalankan `docker login ghcr.io` dengan token
+ber-izin `read:packages`, atau ubah visibilitas paket menjadi publik di halaman package
+GitHub.
+
+Contoh pemanggilan:
+
+```powershell
+$body = Get-Content -Raw examples\sample_call.json
+Invoke-RestMethod -Uri http://127.0.0.1:8000/score-call -Method Post -Body $body -ContentType 'application/json'
+```
+
+```json
+{
+  "decision": "BLOCK",
+  "spam_probability": 0.998,
+  "thresholds": { "block": 0.3357, "review": 0.1077 },
+  "model_created_at": "2026-12-06T08:18:03+00:00",
+  "api_version": "0.1.0"
+}
+```
+
+Arti keputusan:
+
+| Keputusan | Syarat | Tindakan sistem |
+| --- | --- | --- |
+| `BLOCK` | probabilitas >= threshold block (target presisi 0.95) | tolak panggilan |
+| `REVIEW` | probabilitas >= threshold review (target presisi 0.70) | minta verifikasi: tantangan IVR atau antrean tinjauan |
+| `ALLOW` | probabilitas < threshold review | sambungkan seperti biasa |
+
+Kedua threshold diturunkan dari kurva presisi-recall pada set validasi dan disimpan
+di `artifacts/model_card.json` pada kunci `thresholds`. Field `decision_threshold`
+dipertahankan sebagai alias threshold block agar pembaca model card versi lama tetap jalan.
+
+### Batch
+
+```powershell
+$body = Get-Content -Raw examples\sample_calls_batch.json
+Invoke-RestMethod -Uri http://127.0.0.1:8000/score-calls -Method Post -Body $body -ContentType 'application/json'
+```
+
+```json
+{
+  "count": 3,
+  "counts": { "BLOCK": 1, "REVIEW": 1, "ALLOW": 1 },
+  "results": [
+    { "index": 0, "decision": "BLOCK", "spam_probability": 0.9991 },
+    { "index": 1, "decision": "REVIEW", "spam_probability": 0.2848 },
+    { "index": 2, "decision": "ALLOW", "spam_probability": 0.0886 }
+  ],
+  "thresholds": { "block": 0.3357, "review": 0.1077 },
+  "model_created_at": "2026-12-06T08:18:03+00:00",
+  "api_version": "0.1.0"
+}
+```
+
+Batas ukuran default 500 panggilan per permintaan dan bisa diubah lewat environment
+`SPAM_CALL_MAX_BATCH_SIZE`. Permintaan kosong, melebihi batas, atau memuat satu record
+tidak valid ditolak dengan status 422. Seluruh batch diproses dalam satu forward pass,
+jadi biaya per panggilan jauh lebih kecil dibanding memanggil `/score-call` berulang.
+
+### Autentikasi dan kuota
+
+Kunci API diatur lewat environment `SPAM_CALL_API_KEYS` (dipisahkan koma, satu kunci
+per klien):
+
+```powershell
+$env:SPAM_CALL_API_KEYS = "kunci-layanan-a,kunci-layanan-b"
+$env:SPAM_CALL_RATE_LIMIT = "600"        # unit panggilan per jendela
+$env:SPAM_CALL_RATE_WINDOW_SEC = "60"
+python -m uvicorn spam_call_nn.api:app --host 127.0.0.1 --port 8000
+```
+
+```powershell
+$body = Get-Content -Raw examples\sample_call.json
+Invoke-RestMethod -Uri http://127.0.0.1:8000/score-call -Method Post -Body $body `
+  -ContentType 'application/json' -Headers @{ 'X-API-Key' = 'kunci-layanan-a' }
+```
+
+| Perilaku | Detail |
+| --- | --- |
+| Kunci tidak dikirim atau salah | `401` dengan header `WWW-Authenticate: X-API-Key` |
+| `SPAM_CALL_API_KEYS` kosong | autentikasi nonaktif, semua pemanggil dianggap `anonymous` (hanya untuk pengembangan lokal) |
+| Kuota habis | `429` dengan `Retry-After` dan `X-RateLimit-*` |
+| Satuan kuota | jumlah panggilan, bukan jumlah request: batch 300 record memakai 300 unit |
+| `/health` | selalu publik dan tidak memakan kuota |
+
+Setiap respons skoring membawa `X-RateLimit-Limit`, `X-RateLimit-Remaining`, dan
+`X-RateLimit-Reset` (detik sampai kuota kembali). Kunci tidak pernah ditulis ke log;
+yang dicatat hanya fingerprint SHA-256 pendek, dan perbandingan kunci memakai
+`secrets.compare_digest`.
+
+Kuota disimpan di memori proses. Bila API dijalankan dengan beberapa worker atau
+lebih dari satu instance, hitungan harus dipindah ke Redis agar kuota berlaku global.
+
+Input divalidasi ketat: field tak dikenal, nilai di luar rentang, atau `number_type`
+di luar skema ditolak dengan status 422. Bila artefak belum ada, startup gagal dengan
+pesan yang menyuruh menjalankan pelatihan lebih dulu.
+
+## Skema kolom dataset
+
+| Kolom | Tipe | Keterangan |
+| --- | --- | --- |
+| `call_duration_sec` | numerik | durasi panggilan (detik) |
+| `calls_last_7d` | numerik | jumlah panggilan dari nomor ini dalam 7 hari |
+| `calls_last_30d` | numerik | jumlah panggilan dalam 30 hari |
+| `unique_contacts_last_7d` | numerik | banyak nomor tujuan berbeda dalam 7 hari |
+| `missed_call_ratio` | numerik 0–1 | proporsi panggilan tidak terjawab |
+| `hour_of_day` | numerik 0–23 | jam panggilan dimulai |
+| `reports_last_30d` | numerik | jumlah laporan pengguna atas nomor ini |
+| `number_type` | kategori | `mobile`, `landline`, `voip`, `international`, `unknown` |
+| `is_first_time_caller` | 0/1 | nomor belum pernah dihubungi |
+| `caller_id_verified` | 0/1 | identitas pemanggil terverifikasi |
+| `ivr_detected` | 0/1 | terdeteksi mesin penjawab otomatis |
+| `sequential_number_pattern` | 0/1 | nomor berpola berurutan (indikasi auto-dialer) |
+| `sms_followup` | 0/1 | ada SMS susulan setelah panggilan |
+| `answered_before` | 0/1 | pengguna pernah mengangkat panggilan dari nomor ini |
+| `is_spam` | 0/1 | label target |
+
+## Struktur
+
+```
+spam_call_nn/
+  schema.py    # daftar kolom + tipe fitur
+  config.py    # TrainConfig
+  data.py      # data sintetis, loader CSV, split stratified
+  features.py  # ColumnTransformer (scaling + one-hot)
+  model.py     # arsitektur MLP + class weight
+  scoring.py   # probabilitas, permutation importance
+  metrics.py   # pemilihan threshold presisi-tinggi + ringkasan metrik
+  decision.py  # kebijakan tiga tingkat BLOCK / REVIEW / ALLOW
+  security.py  # API key (X-API-Key) + rate limit in-memory per pemanggil
+  train.py     # entry point pelatihan
+  predict.py   # entry point inferensi
+  api.py       # REST API (FastAPI)
+
+examples/
+  sample_calls.csv        # 6 panggilan tanpa label untuk demo batch
+  sample_call.json        # contoh yang berakhir BLOCK
+  sample_call_review.json # contoh yang berakhir REVIEW
+  sample_calls_batch.json # tiga panggilan untuk demo /score-calls
+
+tests/
+  test_pipeline.py   # smoke test pipeline
+  test_decision.py   # batas dan fallback kebijakan tiga tingkat
+  test_security.py   # API key dan sliding-window rate limiter
+  test_api.py        # endpoint, validasi input, auth, kuota, dan /health
+
+scripts/
+  check_api.py       # smoke test HTTP endpoint (dipakai CI dan manual)
+
+.github/
+  workflows/ci.yml   # lint + pytest (3.9 & 3.11) + build image + smoke test
+
+.pre-commit-config.yaml  # hook ruff-check dan ruff-format
+requirements-dev.txt     # pin ruff dan pre-commit untuk pengembangan
+```
+
+## Artefak hasil pelatihan
+
+`artifacts/` berisi:
+
+- `spam_call_mlp.keras` — bobot model terbaik (berdasarkan `val_auc`)
+- `preprocessor.joblib` — scaler + one-hot encoder yang sudah di-fit
+- `model_card.json` — threshold keputusan, metrik test, versi Keras, seed,
+  dan daftar fitur paling berpengaruh
+
+## Konsekuensi metrik
+
+- `false_positive` = panggilan sah diblokir → paling mahal, karena itu threshold
+  dipilih dari kurva presisi-recall dengan target presisi (default 0.95), bukan 0.5.
+- `false_negative` = spam lolos → ditangani sebagai antrean tinjauan, bukan blokir otomatis.

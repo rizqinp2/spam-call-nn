@@ -1,0 +1,4 @@
+# Alat pengembangan: tidak dipakai saat runtime dan tidak masuk image Docker.
+# Versi dipin agar hasil lint di CI, pre-commit, dan lokal identik.
+ruff==0.17.6
+pre-commit==4.3.0

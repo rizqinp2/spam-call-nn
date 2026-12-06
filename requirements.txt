@@ -1,0 +1,9 @@
+tensorflow>=2.16,<2.19
+scikit-learn>=1.4,<1.7
+pandas>=2.1,<2.3
+numpy>=1.24
+joblib>=1.3
+fastapi>=0.110,<0.116
+uvicorn>=0.27,<0.35
+httpx>=0.27,<0.29
+pytest>=8.0,<9.0

@@ -1,0 +1,24 @@
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+# Kode harus jalan di Python 3.9 (lingkungan pengembangan) dan 3.11 (image Docker),
+# jadi target ditetapkan ke 3.9 agar aturan yang menuntut sintaks 3.10+ tidak aktif.
+target-version = "py39"
+line-length = 100
+src = ["spam_call_nn", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "C4", "SIM"]
+
+[tool.ruff.lint.pyupgrade]
+# Pydantic mengevaluasi anotasi saat model dibuat, dan proyek harus tetap jalan di
+# Python 3.9 (lihat target-version). Karena itu `Optional[X]` tidak boleh diubah
+# menjadi `X | None` yang baru valid di 3.10.
+keep-runtime-typing = true
+
+[tool.ruff.lint.per-file-ignores]
+# FastAPI mewajibkan `Depends(...)` sebagai nilai default parameter.
+"spam_call_nn/api.py" = ["B008"]

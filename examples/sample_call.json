@@ -1,0 +1,16 @@
+{
+  "call_duration_sec": 7,
+  "calls_last_7d": 11,
+  "calls_last_30d": 34,
+  "unique_contacts_last_7d": 9,
+  "missed_call_ratio": 0.62,
+  "hour_of_day": 21,
+  "reports_last_30d": 4,
+  "number_type": "voip",
+  "is_first_time_caller": 1,
+  "caller_id_verified": 0,
+  "ivr_detected": 1,
+  "sequential_number_pattern": 1,
+  "sms_followup": 1,
+  "answered_before": 0
+}

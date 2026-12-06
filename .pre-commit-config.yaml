@@ -1,0 +1,19 @@
+# Hook pre-commit untuk lint dan format.
+#
+# Pasang sekali per clone:  pre-commit install
+# Jalankan manual semua file: pre-commit run --all-files
+#
+# `rev` di bawah harus sama dengan pin `ruff` di requirements-dev.txt, supaya hook
+# ini menghasilkan keputusan yang sama dengan `ruff check` / `ruff format` di CI.
+# Konfigurasi aturannya dibaca dari pyproject.toml.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6
+    hooks:
+      # Melint dan memperbaiki pelanggaran yang aman; commit gagal bila masih ada sisa.
+      # `ruff-check` adalah id kanonik; `ruff` hanya alias lama yang bisa dihapus
+      # pada rilis ruff-pre-commit berikutnya.
+      - id: ruff-check
+        args: [--fix]
+      # Menyamakan format dengan `ruff format`.
+      - id: ruff-format

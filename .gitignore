@@ -1,0 +1,26 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+artifacts/
+*.keras
+data/*.csv
+!data/.gitkeep
+
+# Rahasia lokal: hanya contoh yang boleh masuk repo.
+.env
+.env.*
+!.env.example
+docker-compose.override.yml
+
+# Cache alat pengembangan
+.ruff_cache/
+*.egg-info/
+
+# Ruang kerja sementara tooling; kanvas dan desain tetap bisa dilacak.
+.kombai/tmp/
+
+# Berkas OS dan log
+Thumbs.db
+.DS_Store
+*.log
