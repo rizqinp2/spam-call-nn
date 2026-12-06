@@ -354,6 +354,7 @@ scripts/
   workflows/ci.yml   # lint + pytest (3.9 & 3.11) + build image + smoke test
 
 .pre-commit-config.yaml  # hook ruff-check dan ruff-format
+.gitattributes           # normalisasi line ending (LF)
 requirements-dev.txt     # pin ruff dan pre-commit untuk pengembangan
 ```
 

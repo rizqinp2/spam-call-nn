@@ -1,0 +1,19 @@
+# Normalisasi line ending: berkas disimpan sebagai LF di repo dan di-checkout
+# sebagai LF di semua OS, termasuk Windows. Tanpa `eol`, `core.autocrlf` bisa
+# membuat working tree berisi CRLF sehingga diff dan hook melihat isi berbeda
+# dari yang dibaca CI.
+* text=auto eol=lf
+
+# Berkas biner: jangan dinormalisasi atau di-diff sebagai teks.
+*.keras binary
+*.joblib binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.pdf binary
+
+# Skrip batch Windows memang butuh CRLF; aturan di bawah menimpa `*` di atas.
+*.bat text eol=crlf
+*.cmd text eol=crlf
