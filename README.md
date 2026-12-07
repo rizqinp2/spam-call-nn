@@ -1,5 +1,7 @@
 # Deteksi Spam Panggilan Telepon (Jaringan Syaraf Tiruan)
 
+[![CI](https://github.com/rizqinp2/spam-call-nn/actions/workflows/ci.yml/badge.svg)](https://github.com/rizqinp2/spam-call-nn/actions/workflows/ci.yml)
+
 Model MLP (multi-layer perceptron) berbasis TensorFlow/Keras untuk mengklasifikasikan
 sebuah panggilan sebagai **spam** atau **sah** berdasarkan fitur metadata panggilan,
 bukan isi pembicaraan.
@@ -139,10 +141,79 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/score-call -Method Post -Body $body
 Bila `artifacts/` belum ada, container gagal saat startup dengan pesan yang
 menyuruh menjalankan pelatihan lebih dulu.
 
+## Menjalankan image rilis
+
+Image rilis dibangun job `release` dan diterbitkan ke GHCR. Untuk tag `v0.1.0` tersedia
+empat tag: `v0.1.0`, `0.1.0`, `0.1`, dan `latest`. Paketnya privat, jadi tarik versi
+tertentu setelah login — jangan memakai `latest` di produksi.
+
+```powershell
+docker login ghcr.io
+docker pull ghcr.io/rizqinp2/spam-call-nn:v0.1.0
+```
+
+Image tidak membawa model. Bila `artifacts/` belum ada, latih dulu dengan image yang sama:
+perintah ini setara dengan service `trainer` di `docker-compose.yml`.
+
+```powershell
+docker run --rm `
+  -v "${PWD}/artifacts:/app/artifacts" `
+  ghcr.io/rizqinp2/spam-call-nn:v0.1.0 `
+  python -m spam_call_nn.train
+```
+
+Container berjalan sebagai `appuser` (uid 10001), jadi di Linux direktori host perlu bisa
+ditulisi. Jalankan dengan uid Anda agar berkas hasil pelatihan tidak dimiliki root:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
+  -v "$PWD/artifacts:/app/artifacts" \
+  ghcr.io/rizqinp2/spam-call-nn:v0.1.0 \
+  python -m spam_call_nn.train
+```
+
+Jalankan API dengan artefak di-mount read-only:
+
+```powershell
+docker run -d --name spam-call-api -p 8000:8000 `
+  -e SPAM_CALL_API_KEYS="kunci-layanan-a" `
+  -v "${PWD}/artifacts:/app/artifacts:ro" `
+  ghcr.io/rizqinp2/spam-call-nn:v0.1.0
+```
+
+Verifikasi, lalu hentikan:
+
+```powershell
+docker logs -f spam-call-api                                   # tunggu "Application startup complete"
+Invoke-RestMethod http://127.0.0.1:8000/health | ConvertTo-Json
+python scripts\check_api.py --api-key kunci-layanan-a --wait-seconds 20
+docker stop spam-call-api; docker rm spam-call-api
+```
+
+| Environment | Default di image | Kegunaan |
+| --- | --- | --- |
+| `SPAM_CALL_API_KEYS` | kosong | kunci dipisah koma; kosong berarti autentikasi nonaktif |
+| `SPAM_CALL_RATE_LIMIT` | `600` | jumlah panggilan per jendela kuota |
+| `SPAM_CALL_RATE_WINDOW_SEC` | `60` | panjang jendela kuota, dalam detik |
+| `SPAM_CALL_MAX_BATCH_SIZE` | `500` | batas panggilan per `/score-calls` |
+| `SPAM_CALL_ARTIFACTS` | `/app/artifacts` | lokasi artefak di dalam container |
+
+Yang perlu diperhatikan saat memakai image rilis:
+
+- Satu proses worker. Kuota disimpan di memori, jadi menambah worker atau replika membuat
+  setiap proses punya kuota sendiri.
+- Healthcheck memanggil `/health` tiap 30 detik dengan `start-period` 40 detik, sehingga
+  container yang gagal memuat model ditandai `unhealthy` lalu di-restart.
+- Mount `:ro` mencegah container menulis ulang artefak yang sama.
+- Untuk memeriksa daftar tag tanpa menarik image: `docker manifest inspect` atau halaman
+  package `ghcr.io/rizqinp2/spam-call-nn` di GitHub.
+
 ## CI
 
 `.github/workflows/ci.yml` berjalan pada setiap push, pull request, dan manual
-(`workflow_dispatch`). Run lama pada ref yang sama dibatalkan otomatis.
+(`workflow_dispatch`). Run lama pada ref yang sama dibatalkan otomatis. Status run
+terbaru terlihat pada badge di atas; karena repo ini privat, badge hanya tampil bagi
+pengguna yang sudah login ke GitHub.
 
 | Job | Isi |
 | --- | --- |
@@ -189,14 +260,10 @@ git push origin v0.1.0
 ```
 
 Untuk tag `v0.1.0`, `docker/metadata-action` menghasilkan beberapa tag sekaligus:
-`v0.1.0` (persis nama tag), `0.1.0`, `0.1`, dan `latest`. Tag yang mengandung tanda
-hubung seperti `v0.2.0-rc1` tidak mendapat `latest`.
-
-```powershell
-docker pull ghcr.io/<owner>/<repo>:0.1.0
-docker run -d -p 8000:8000 -v "${PWD}/artifacts:/app/artifacts:ro" `
-  -e SPAM_CALL_API_KEYS=<kunci> ghcr.io/<owner>/<repo>:0.1.0
-```
+`ghcr.io/rizqinp2/spam-call-nn:v0.1.0` (persis nama tag), `:0.1.0`, `:0.1`, dan `:latest`.
+Tag yang mengandung tanda hubung seperti `v0.2.0-rc1` tidak mendapat `latest`. Cara
+menarik dan menjalankannya ada di bagian
+[Menjalankan image rilis](#menjalankan-image-rilis).
 
 Nama image selalu lowercase (`ghcr.io/owner/repo`) karena GHCR menolak nama berhuruf
 besar, sementara `github.repository` mempertahankan kapitalisasi. Paket GHCR default-nya
