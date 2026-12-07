@@ -1,0 +1,59 @@
+# PR otomatis Dependabot untuk dependensi Python dan action di workflow CI.
+# Rujukan opsi: https://docs.github.com/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+#
+# Setiap PR dari Dependabot menjalankan CI penuh, termasuk build image Docker,
+# jadi jumlah PR dibatasi dan patch/minor dikelompokkan menjadi satu PR.
+version: 2
+
+updates:
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:00"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      pip-minor-patch:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+    ignore:
+      # Pin di requirements.txt memilih versi yang masih menyediakan wheel untuk
+      # Python 3.9, jadi kenaikan major dikunci manual. Security update tetap masuk
+      # karena ignore ini hanya berlaku untuk version updates.
+      - dependency-name: "tensorflow"
+        update-types:
+          - "version-update:semver-major"
+        applies-to: "version-updates"
+      - dependency-name: "scikit-learn"
+        update-types:
+          - "version-update:semver-major"
+        applies-to: "version-updates"
+      - dependency-name: "pandas"
+        update-types:
+          - "version-update:semver-major"
+        applies-to: "version-updates"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "02:30"
+      timezone: "Asia/Jakarta"
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+      include: "scope"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
