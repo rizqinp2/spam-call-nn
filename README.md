@@ -279,11 +279,15 @@ menolak penghapusan branch, dan mewajibkan percakapan review diselesaikan. Karen
 *strict* aktif, branch PR harus sudah memuat `main` terbaru sebelum digabung. Pemilik
 repo masih bisa bypass karena "include administrators" sengaja tidak dinyalakan.
 
-Push langsung ke `main` tetap diizinkan; required check mengunci penggabungan PR, bukan
-push. GitHub hanya menyediakan proteksi branch untuk repo privat pada paket berbayar,
-jadi repo ini dijadikan publik agar aturan tersebut bisa dipakai. Visibilitas paket
-container tidak ikut berubah: image GHCR tetap privat sampai diubah sendiri di halaman
-package.
+Push langsung oleh pemilik repo masih bisa lolos, tetapi GitHub mencatatnya sebagai
+pelanggaran aturan yang di-bypass: saat push muncul pesan `Bypassed rule violations ...
+3 of 3 required status checks are expected`. Untuk kolaborator non-admin, push langsung ke
+`main` ditolak sehingga perubahan harus lewat pull request yang ketiga check-nya lulus.
+Nyalakan opsi "include administrators" bila bypass ini juga ingin ditutup.
+
+GitHub hanya menyediakan proteksi branch untuk repo privat pada paket berbayar, jadi repo
+ini dijadikan publik agar aturan tersebut bisa dipakai. Visibilitas paket container tidak
+ikut berubah: image GHCR tetap privat sampai diubah sendiri di halaman package.
 
 Contoh pemanggilan:
 
