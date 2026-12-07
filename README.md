@@ -212,8 +212,7 @@ Yang perlu diperhatikan saat memakai image rilis:
 
 `.github/workflows/ci.yml` berjalan pada setiap push, pull request, dan manual
 (`workflow_dispatch`). Run lama pada ref yang sama dibatalkan otomatis. Status run
-terbaru terlihat pada badge di atas; karena repo ini privat, badge hanya tampil bagi
-pengguna yang sudah login ke GitHub.
+terbaru terlihat pada badge di atas.
 
 | Job | Isi |
 | --- | --- |
@@ -270,6 +269,21 @@ besar, sementara `github.repository` mempertahankan kapitalisasi. Paket GHCR def
 privat: untuk menarik dari mesin lain, jalankan `docker login ghcr.io` dengan token
 ber-izin `read:packages`, atau ubah visibilitas paket menjadi publik di halaman package
 GitHub.
+
+### Proteksi branch `main`
+
+Branch `main` dilindungi dengan tiga required check yang wajib lulus sebelum pull request
+bisa digabung: `ruff`, `pytest (Python 3.9)`, dan `pytest (Python 3.11)` — nama-nama ini
+harus sama persis dengan `name:` job di `ci.yml`. Aturannya juga menolak `force-push`,
+menolak penghapusan branch, dan mewajibkan percakapan review diselesaikan. Karena opsi
+*strict* aktif, branch PR harus sudah memuat `main` terbaru sebelum digabung. Pemilik
+repo masih bisa bypass karena "include administrators" sengaja tidak dinyalakan.
+
+Push langsung ke `main` tetap diizinkan; required check mengunci penggabungan PR, bukan
+push. GitHub hanya menyediakan proteksi branch untuk repo privat pada paket berbayar,
+jadi repo ini dijadikan publik agar aturan tersebut bisa dipakai. Visibilitas paket
+container tidak ikut berubah: image GHCR tetap privat sampai diubah sendiri di halaman
+package.
 
 Contoh pemanggilan:
 
