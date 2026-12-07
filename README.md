@@ -276,14 +276,20 @@ Branch `main` dilindungi dengan tiga required check yang wajib lulus sebelum pul
 bisa digabung: `ruff`, `pytest (Python 3.9)`, dan `pytest (Python 3.11)` — nama-nama ini
 harus sama persis dengan `name:` job di `ci.yml`. Aturannya juga menolak `force-push`,
 menolak penghapusan branch, dan mewajibkan percakapan review diselesaikan. Karena opsi
-*strict* aktif, branch PR harus sudah memuat `main` terbaru sebelum digabung. Pemilik
-repo masih bisa bypass karena "include administrators" sengaja tidak dinyalakan.
+*strict* aktif, branch PR harus sudah memuat `main` terbaru sebelum digabung.
 
-Push langsung oleh pemilik repo masih bisa lolos, tetapi GitHub mencatatnya sebagai
-pelanggaran aturan yang di-bypass: saat push muncul pesan `Bypassed rule violations ...
-3 of 3 required status checks are expected`. Untuk kolaborator non-admin, push langsung ke
-`main` ditolak sehingga perubahan harus lewat pull request yang ketiga check-nya lulus.
-Nyalakan opsi "include administrators" bila bypass ini juga ingin ditutup.
+Opsi "include administrators" aktif, jadi aturan berlaku juga untuk pemilik repo: push
+langsung ke `main` ditolak, dan setiap perubahan harus lewat pull request yang ketiga
+check-nya lulus. Penolakan muncul saat push karena required check baru berjalan setelah
+commit ter-push ke branch PR. Alur yang dipakai:
+
+```powershell
+git switch -c docs/perubahan
+# ... commit perubahan ...
+git push -u origin docs/perubahan
+gh pr create --fill
+gh pr merge --squash --delete-branch   # setelah ketiga check hijau
+```
 
 GitHub hanya menyediakan proteksi branch untuk repo privat pada paket berbayar, jadi repo
 ini dijadikan publik agar aturan tersebut bisa dipakai. Visibilitas paket container tidak
