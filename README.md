@@ -144,11 +144,10 @@ menyuruh menjalankan pelatihan lebih dulu.
 ## Menjalankan image rilis
 
 Image rilis dibangun job `release` dan diterbitkan ke GHCR. Untuk tag `v0.1.0` tersedia
-empat tag: `v0.1.0`, `0.1.0`, `0.1`, dan `latest`. Paketnya privat, jadi tarik versi
-tertentu setelah login — jangan memakai `latest` di produksi.
+empat tag: `v0.1.0`, `0.1.0`, `0.1`, dan `latest`. Paketnya publik, jadi image bisa
+ditarik tanpa login. Tetap pin versi tertentu — jangan `latest` — di produksi.
 
 ```powershell
-docker login ghcr.io
 docker pull ghcr.io/rizqinp2/spam-call-nn:v0.1.0
 ```
 
@@ -265,10 +264,12 @@ menarik dan menjalankannya ada di bagian
 [Menjalankan image rilis](#menjalankan-image-rilis).
 
 Nama image selalu lowercase (`ghcr.io/owner/repo`) karena GHCR menolak nama berhuruf
-besar, sementara `github.repository` mempertahankan kapitalisasi. Paket GHCR default-nya
-privat: untuk menarik dari mesin lain, jalankan `docker login ghcr.io` dengan token
-ber-izin `read:packages`, atau ubah visibilitas paket menjadi publik di halaman package
-GitHub.
+besar, sementara `github.repository` mempertahankan kapitalisasi. Paket container mewarisi
+visibilitas repo saat pertama kali dibuat: karena repo ini publik, paketnya publik dan
+bisa ditarik tanpa `docker login`. Bila sebuah paket sudah terlanjur dibuat saat repo
+masih privat, visibilitasnya **tidak bisa** diubah lewat REST API — endpoint `PATCH`
+mengembalikan 404 untuk tipe `container`. Ubah di halaman package (Danger Zone → Change
+visibility), atau hapus paketnya lalu terbitkan ulang dari repo yang sudah publik.
 
 ### Proteksi branch `main`
 
@@ -292,8 +293,7 @@ gh pr merge --squash --delete-branch   # setelah ketiga check hijau
 ```
 
 GitHub hanya menyediakan proteksi branch untuk repo privat pada paket berbayar, jadi repo
-ini dijadikan publik agar aturan tersebut bisa dipakai. Visibilitas paket container tidak
-ikut berubah: image GHCR tetap privat sampai diubah sendiri di halaman package.
+ini dijadikan publik agar aturan tersebut bisa dipakai.
 
 Contoh pemanggilan:
 
