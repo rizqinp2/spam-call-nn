@@ -295,6 +295,30 @@ gh pr merge --squash --delete-branch   # setelah ketiga check hijau
 GitHub hanya menyediakan proteksi branch untuk repo privat pada paket berbayar, jadi repo
 ini dijadikan publik agar aturan tersebut bisa dipakai.
 
+### Dependabot
+
+Pengaturan dependensi ada di `.github/dependabot.yml`, terpisah dari `ci.yml`. Kedua
+ekosistem diperiksa mingguan pada Senin dini hari WIB:
+
+| Ekosistem | Jadwal | Perilaku |
+| --- | --- | --- |
+| `pip` (root) | Senin 02:00 `Asia/Jakarta` | patch dan minor digabung satu grup, maksimum 5 PR terbuka |
+| `github-actions` | Senin 02:30 `Asia/Jakarta` | semua action digabung satu grup, maksimum 5 PR terbuka |
+
+Kenaikan major `tensorflow`, `scikit-learn`, dan `pandas` sengaja diabaikan untuk *version
+updates*, karena pin di `requirements.txt` memilih versi yang masih menyediakan wheel untuk
+Python 3.9. Pengabaian itu hanya berlaku untuk version updates, sehingga advisory keamanan
+tetap menghasilkan PR. Pengelompokan dan batas 5 PR dipakai karena setiap PR Dependabot
+menjalankan CI penuh, termasuk build image Docker. Prefix commit-nya `deps` untuk pip dan
+`ci` untuk actions.
+
+Bila konfigurasi salah, GitHub **tidak** menggagalkan CI; kesalahannya muncul di
+*Insights → Dependency graph → Dependabot*. Untuk memeriksa lebih awal tanpa menunggu
+jadwal, buka halaman itu lalu tekan *Check for updates*.
+
+PR dari Dependabot mengikuti aturan yang sama dengan PR lain: ketiga required check harus
+hijau dan penggabungan hanya bisa dengan squash.
+
 Contoh pemanggilan:
 
 ```powershell
