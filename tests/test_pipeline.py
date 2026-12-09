@@ -1,9 +1,14 @@
+import json
+
+import keras
 import numpy as np
+import pytest
 from spam_call_nn.config import TrainConfig
 from spam_call_nn.data import generate_synthetic, split_dataset
 from spam_call_nn.features import build_preprocessor, to_matrix
 from spam_call_nn.metrics import pick_threshold, summarize
 from spam_call_nn.model import build_model
+from spam_call_nn.predict import keras_mismatch_note, load_artifacts
 from spam_call_nn.schema import FEATURE_ORDER, TARGET
 
 
@@ -44,3 +49,34 @@ def test_summarize_confusion_matrix_totals():
     assert result["true_positive"] + result["false_positive"] + result["true_negative"] + result[
         "false_negative"
     ] == len(y_true)
+
+
+def test_keras_mismatch_note_silent_when_versions_match():
+    assert keras_mismatch_note({"keras_version": keras.__version__}) is None
+    assert keras_mismatch_note({}) is None
+
+
+def test_keras_mismatch_note_names_both_versions():
+    note = keras_mismatch_note({"keras_version": "3.16.0"})
+    assert note is not None
+    assert "3.16.0" in note
+    assert keras.__version__ in note
+
+
+def test_load_artifacts_explains_that_keras_versions_must_match(tmp_path, monkeypatch):
+    (tmp_path / "spam_call_mlp.keras").write_bytes(b"bukan model")
+    (tmp_path / "model_card.json").write_text(
+        json.dumps({"keras_version": "3.16.0"}), encoding="utf-8"
+    )
+
+    def raise_type_error(*args, **kwargs):
+        raise TypeError("Unrecognized keyword arguments passed to Dense")
+
+    monkeypatch.setattr(keras.models, "load_model", raise_type_error)
+
+    with pytest.raises(SystemExit) as excinfo:
+        load_artifacts(tmp_path)
+
+    message = str(excinfo.value)
+    assert "3.16.0" in message
+    assert "gagal dimuat" in message
