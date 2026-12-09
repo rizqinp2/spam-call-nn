@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from pathlib import Path
 
 import joblib
@@ -16,15 +17,42 @@ from .schema import FEATURE_ORDER
 from .scoring import predict_proba
 
 
+def keras_mismatch_note(card: dict) -> str | None:
+    """Peringatan bila model dibuat dengan Keras yang berbeda dari runtime ini.
+
+    Format `.keras` tidak kompatibel antar-versi minor: Keras 3.16 menulis kunci
+    `quantization_config` yang ditolak Keras 3.10. Karena itu artefak hanya portabel
+    bila versinya sama (lihat pin `keras` di requirements.txt).
+    """
+    recorded = str(card.get("keras_version") or "").strip()
+    if not recorded or recorded == keras.__version__:
+        return None
+    return f"model dibuat dengan keras {recorded}, runtime ini memakai keras {keras.__version__}"
+
+
 def load_artifacts(artifacts_dir: Path):
     model_path = artifacts_dir / "spam_call_mlp.keras"
     card_path = artifacts_dir / "model_card.json"
     if not model_path.exists() or not card_path.exists():
         raise SystemExit(f"Artefak belum ada di {artifacts_dir}. Jalankan pelatihan lebih dulu.")
 
-    model = keras.models.load_model(model_path)
-    preprocessor = joblib.load(artifacts_dir / "preprocessor.joblib")
     card = json.loads(card_path.read_text(encoding="utf-8"))
+    mismatch = keras_mismatch_note(card)
+    if mismatch:
+        print(f"Peringatan: {mismatch}.", file=sys.stderr)
+
+    try:
+        model = keras.models.load_model(model_path)
+    except (TypeError, ValueError) as error:
+        detail = f" {mismatch}." if mismatch else ""
+        raise SystemExit(
+            f"Model di {model_path} gagal dimuat.{detail} "
+            f"Pasang keras=={card.get('keras_version', keras.__version__)} yang dipakai saat "
+            f"pelatihan, atau latih ulang model dengan runtime ini. "
+            f"Pesan Keras: {str(error).splitlines()[0]}"
+        ) from error
+
+    preprocessor = joblib.load(artifacts_dir / "preprocessor.joblib")
     return model, preprocessor, card
 
 

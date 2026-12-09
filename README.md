@@ -10,6 +10,13 @@ bukan isi pembicaraan.
 
 - Python 3.9 – 3.12 (proyek ini diuji pada Python 3.9.6)
 - TensorFlow 2.16 – 2.18
+- Keras 3.10.0 — dipin di `requirements.txt`, lihat catatan berikut
+
+`keras` dipin ke satu versi karena rentang `keras>=3.5.0` dari TensorFlow membuat pip
+memilih versi berbeda per interpreter: 3.10 di Python 3.9 (venv), 3.16 di Python 3.11
+(image). Format `.keras` tidak kompatibel antar-versi minor — model yang ditulis 3.16
+memuat kunci `quantization_config` yang ditolak 3.10. Dengan satu versi untuk keduanya,
+model yang dilatih di dalam image bisa dimuat di venv, dan sebaliknya.
 
 ## Berkas runtime
 
@@ -207,6 +214,43 @@ Yang perlu diperhatikan saat memakai image rilis:
 - Untuk memeriksa daftar tag tanpa menarik image: `docker manifest inspect` atau halaman
   package `ghcr.io/rizqinp2/spam-call-nn` di GitHub.
 
+### Artefak model di rilis
+
+Job `release` juga melampirkan model, sehingga tag bisa dipakai tanpa menunggu pelatihan
+sendiri. Setelah image di-push, model dilatih **di dalam image itu** dengan pengaturan
+default (80 epoch + early stopping), lalu aset berikut diunggah ke GitHub Release pada tag
+tersebut:
+
+| Aset | Isi |
+| --- | --- |
+| `spam_call_mlp.keras` | bobot model terbaik |
+| `preprocessor.joblib` | scaler + one-hot encoder yang sudah di-fit |
+| `model_card.json` | threshold keputusan, metrik test, versi Keras, seed, fitur teratas |
+| `SHA256SUMS.txt` | checksum ketiga berkas di atas |
+
+Rilis dibuat otomatis bila belum ada (`gh release create --generate-notes`), atau sekadar
+menerima aset tambahan bila rilisnya sudah ada (`gh release upload --clobber`). Unduh dan
+verifikasi isinya:
+
+```powershell
+gh release download v0.1.2 --dir artifacts
+Get-Content artifacts\SHA256SUMS.txt
+Get-FileHash artifacts\spam_call_mlp.keras -Algorithm SHA256   # hash harus sama
+```
+
+Begitu aset ada di `artifacts/`, model rilis langsung dipakai tanpa pelatihan:
+
+```powershell
+python -m spam_call_nn.predict --json-file examples\sample_call.json
+```
+
+Batasannya: format `.keras` hanya terbaca oleh Keras versi setara. Rilis `v0.1.1` dilatih
+dengan Keras 3.16 (Python 3.11) sehingga artefaknya gagal dimuat di venv Python 3.9 yang
+memakai Keras 3.10; rilis itu ditandai sebagai pre-release. Sejak `v0.1.2` `keras` dipin di
+`requirements.txt` ke 3.10.0, jadi artefak rilis dapat dimuat di venv maupun di image. Bila
+pemuatan tetap gagal, `load_artifacts` mencetak peringatan berisi versi pembuat model dan
+versi runtime, lalu menyarankan memasang versi yang sesuai atau melatih ulang.
+
 ## CI
 
 `.github/workflows/ci.yml` berjalan pada setiap push, pull request, dan manual
@@ -218,7 +262,7 @@ terbaru terlihat pada badge di atas.
 | `lint` | `ruff check` + `ruff format --check` (aturan di `pyproject.toml`, ruff dipin di `requirements-dev.txt`) |
 | `test` | matriks Python 3.9 dan 3.11: `compileall` + `pytest` |
 | `docker` | build image (BuildKit + cache GitHub Actions), latih model di dalam image, jalankan container, lalu smoke test endpoint |
-| `release` | hanya pada tag `v*`: build dan push image ke GitHub Container Registry (GHCR) |
+| `release` | hanya pada tag `v*`: build dan push image ke GHCR, latih artefak model di dalam image, lalu lampirkan artefak beserta checksum ke GitHub Release |
 
 Python 3.9 adalah versi pengembangan lokal, 3.11 adalah versi runtime di image Docker.
 Model dibuat di 3.9 dan dimuat di 3.11, jadi keduanya diuji.

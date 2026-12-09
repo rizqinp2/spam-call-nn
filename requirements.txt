@@ -1,4 +1,10 @@
 tensorflow>=2.16,<2.19
+# Keras dipin eksplisit. Rentang `keras>=3.5.0` dari tensorflow membuat pip memilih
+# versi berbeda per interpreter: 3.10 di Python 3.9 (venv), 3.16 di Python 3.11 (image).
+# Model yang ditulis 3.16 memuat kunci `quantization_config` yang ditolak 3.10, sehingga
+# artefak hasil pelatihan gagal dimuat di sisi lain. Versi 3.10.0 mendukung Python >=3.9,
+# jadi satu versi untuk keduanya membuat artefak tetap portabel.
+keras==3.10.0
 scikit-learn>=1.4,<1.7
 pandas>=2.1,<2.3
 numpy>=1.24
