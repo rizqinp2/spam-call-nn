@@ -141,15 +141,16 @@ jobs:
         run: docker rm -f api >/dev/null 2>&1 || true
 
   release:
-    name: Push image to GHCR
+    name: Rilis image GHCR + artefak model
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     # Rilis hanya setelah unit test dan smoke test image lulus.
     needs: [test, docker]
     # Hanya untuk tag versi (mis. v1.2.3), bukan setiap push atau pull request.
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     permissions:
-      contents: read
+      # contents: write dipakai untuk mengunggah aset ke GitHub Release.
+      contents: write
       packages: write
     steps:
       - uses: actions/checkout@v4
@@ -190,6 +191,47 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Latih artefak model untuk rilis
+        # Memakai pengaturan default pelatihan (80 epoch + early stopping), bukan
+        # `--epochs 10` seperti job docker yang hanya untuk verifikasi cepat.
+        run: |
+          mkdir -p artifacts
+          image="${{ steps.image.outputs.name }}:${{ github.ref_name }}"
+          docker pull "$image"
+          docker run --rm \
+            --user "$(id -u):$(id -g)" \
+            -e HOME=/tmp \
+            -v "$PWD/artifacts:/app/artifacts" \
+            "$image" \
+            python -m spam_call_nn.train
+
+      - name: Checksum artefak
+        run: |
+          cd artifacts
+          sha256sum spam_call_mlp.keras preprocessor.joblib model_card.json \
+            | tee SHA256SUMS.txt
+
+      - name: Unggah artefak ke GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        # Rilis yang sudah ada menerima aset tambahan; tag baru dibuatkan rilis dengan
+        # catatan otomatis. --clobber membuat pengulangan pada tag yang sama tidak gagal.
+        run: |
+          set -euo pipefail
+          files=(
+            artifacts/spam_call_mlp.keras
+            artifacts/preprocessor.joblib
+            artifacts/model_card.json
+            artifacts/SHA256SUMS.txt
+          )
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${files[@]}" --clobber
+          else
+            gh release create "$TAG" "${files[@]}" \
+              --verify-tag --title "$TAG" --generate-notes
+          fi
 
       - name: Ringkasan
         run: |
