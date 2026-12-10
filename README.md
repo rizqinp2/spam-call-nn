@@ -150,12 +150,12 @@ menyuruh menjalankan pelatihan lebih dulu.
 
 ## Menjalankan image rilis
 
-Image rilis dibangun job `release` dan diterbitkan ke GHCR. Untuk tag `v0.1.0` tersedia
-empat tag: `v0.1.0`, `0.1.0`, `0.1`, dan `latest`. Paketnya publik, jadi image bisa
+Image rilis dibangun job `release` dan diterbitkan ke GHCR. Untuk tag `v0.1.2` tersedia
+empat tag: `v0.1.2`, `0.1.2`, `0.1`, dan `latest`. Paketnya publik, jadi image bisa
 ditarik tanpa login. Tetap pin versi tertentu — jangan `latest` — di produksi.
 
 ```powershell
-docker pull ghcr.io/rizqinp2/spam-call-nn:v0.1.0
+docker pull ghcr.io/rizqinp2/spam-call-nn:v0.1.2
 ```
 
 Image tidak membawa model. Bila `artifacts/` belum ada, latih dulu dengan image yang sama:
@@ -164,7 +164,7 @@ perintah ini setara dengan service `trainer` di `docker-compose.yml`.
 ```powershell
 docker run --rm `
   -v "${PWD}/artifacts:/app/artifacts" `
-  ghcr.io/rizqinp2/spam-call-nn:v0.1.0 `
+  ghcr.io/rizqinp2/spam-call-nn:v0.1.2 `
   python -m spam_call_nn.train
 ```
 
@@ -174,7 +174,7 @@ ditulisi. Jalankan dengan uid Anda agar berkas hasil pelatihan tidak dimiliki ro
 ```bash
 docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -v "$PWD/artifacts:/app/artifacts" \
-  ghcr.io/rizqinp2/spam-call-nn:v0.1.0 \
+  ghcr.io/rizqinp2/spam-call-nn:v0.1.2 \
   python -m spam_call_nn.train
 ```
 
@@ -184,7 +184,7 @@ Jalankan API dengan artefak di-mount read-only:
 docker run -d --name spam-call-api -p 8000:8000 `
   -e SPAM_CALL_API_KEYS="kunci-layanan-a" `
   -v "${PWD}/artifacts:/app/artifacts:ro" `
-  ghcr.io/rizqinp2/spam-call-nn:v0.1.0
+  ghcr.io/rizqinp2/spam-call-nn:v0.1.2
 ```
 
 Verifikasi, lalu hentikan:
@@ -297,12 +297,12 @@ artefak `model-artifacts` dengan retensi 7 hari.
 Rilis hanya terjadi saat tag `v*` di-push, dan hanya jika job `test` serta `docker` lulus:
 
 ```powershell
-git tag v0.1.0
-git push origin v0.1.0
+git tag v0.1.2
+git push origin v0.1.2
 ```
 
-Untuk tag `v0.1.0`, `docker/metadata-action` menghasilkan beberapa tag sekaligus:
-`ghcr.io/rizqinp2/spam-call-nn:v0.1.0` (persis nama tag), `:0.1.0`, `:0.1`, dan `:latest`.
+Untuk tag `v0.1.2`, `docker/metadata-action` menghasilkan beberapa tag sekaligus:
+`ghcr.io/rizqinp2/spam-call-nn:v0.1.2` (persis nama tag), `:0.1.2`, `:0.1`, dan `:latest`.
 Tag yang mengandung tanda hubung seperti `v0.2.0-rc1` tidak mendapat `latest`. Cara
 menarik dan menjalankannya ada di bagian
 [Menjalankan image rilis](#menjalankan-image-rilis).
