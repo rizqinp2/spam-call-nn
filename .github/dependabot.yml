@@ -41,6 +41,16 @@ updates:
         update-types:
           - "version-update:semver-major"
         applies-to: "version-updates"
+      # keras dipin ke 3.10.0, versi terbaru yang masih mendukung Python 3.9 (venv
+      # pengembangan) sekaligus 3.11 (image): mulai 3.11 Keras menuntut Python >=3.10.
+      # Format .keras juga tidak kompatibel antar-versi minor, jadi kenaikan minor dan
+      # major dikunci manual. Patch (3.10.x) tetap dibiarkan masuk karena masih
+      # mendukung Python 3.9 dan tidak mengubah kompatibilitas artefak.
+      - dependency-name: "keras"
+        update-types:
+          - "version-update:semver-minor"
+          - "version-update:semver-major"
+        applies-to: "version-updates"
 
   - package-ecosystem: "github-actions"
     directory: "/"
