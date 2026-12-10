@@ -88,6 +88,9 @@ Di PowerShell, tanda kutip ganda pada argumen `--json` inline sering hilang saat
 diteruskan ke executable. Gunakan `--json-file` di Windows; `--json` tetap bisa
 dipakai dari cmd.exe atau shell Unix.
 
+Panduan pengujian lebih lengkap — peta modul ke test, uji end-to-end API, verifikasi artefak
+rilis, dan matriks CI — ada di [TESTING.md](TESTING.md).
+
 ## REST API
 
 Server memuat artefak dari `artifacts/` sekali saat startup, lalu melayani skoring.
@@ -515,6 +518,7 @@ scripts/
 .pre-commit-config.yaml  # hook ruff-check dan ruff-format
 .gitattributes           # normalisasi line ending (LF)
 requirements-dev.txt     # pin ruff dan pre-commit untuk pengembangan
+TESTING.md               # panduan menjalankan pengujian
 ```
 
 ## Artefak hasil pelatihan
