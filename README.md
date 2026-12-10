@@ -354,8 +354,10 @@ ekosistem diperiksa mingguan pada Senin dini hari WIB:
 
 Kenaikan major `tensorflow`, `scikit-learn`, dan `pandas` sengaja diabaikan untuk *version
 updates*, karena pin di `requirements.txt` memilih versi yang masih menyediakan wheel untuk
-Python 3.9. Pengabaian itu hanya berlaku untuk version updates, sehingga advisory keamanan
-tetap menghasilkan PR. Pengelompokan dan batas 5 PR dipakai karena setiap PR Dependabot
+Python 3.9. `keras` diperlakukan lebih ketat: minor **dan** major diabaikan, sebab mulai Keras
+3.11 interpreter harus Python >=3.10 sehingga job `pytest (Python 3.9)` gagal, dan format
+`.keras` tidak kompatibel antar-versi minor. Patch `3.10.x` tetap dibiarkan masuk. Pengabaian
+itu hanya berlaku untuk version updates, sehingga advisory keamanan tetap menghasilkan PR. Pengelompokan dan batas 5 PR dipakai karena setiap PR Dependabot
 menjalankan CI penuh, termasuk build image Docker. Prefix commit-nya `deps` untuk pip dan
 `ci` untuk actions.
 
